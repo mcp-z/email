@@ -72,7 +72,7 @@
   },
   "devDependencies": {
     "@types/mocha": "^10.0.10",
-    "@types/node": "^26.2.0",
+    "@types/node": "^16",
     "node-version-use": "^2.4.7",
     "portable-env": "^1.4.0",
     "ts-dev-stack": "^1.22.1",
