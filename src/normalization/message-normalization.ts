@@ -10,13 +10,48 @@ export interface AddressToken {
   email: string;
 }
 
+/**
+ * Index of the first character at or after `from` that is not whitespace (`\s`), or the string length.
+ */
+function skipWhitespace(t: string, from: number): number {
+  let i = from;
+  while (i < t.length && /\s/.test(t[i] as string)) i++;
+  return i;
+}
+
+/**
+ * Splits `name <email>` with plain string operations in linear time.
+ * Assumes `t` is trimmed; picks the last `<` after any earlier `>` whose prefix is a valid name.
+ */
+function splitAngleAddress(t: string): { name: string; email: string } | null {
+  if (!t.endsWith('>')) return null;
+  const end = t.length - 1;
+  const lastGt = t.lastIndexOf('>', end - 1);
+  const q1 = t.indexOf('"');
+  const q2 = q1 < 0 ? -1 : t.indexOf('"', q1 + 1);
+  const q3 = q2 < 0 ? -1 : t.indexOf('"', q2 + 1);
+  const afterQ1 = q1 < 0 ? -1 : skipWhitespace(t, q1 + 1);
+  const afterQ2 = q2 < 0 ? -1 : skipWhitespace(t, q2 + 1);
+  for (let p = end >= 2 ? t.lastIndexOf('<', end - 2) : -1; p > lastGt; p = p === 0 ? -1 : t.lastIndexOf('<', p - 1)) {
+    let name: string | null = null;
+    if (q3 >= 0 && p > q3) name = null;
+    else if (q1 < 0 || p < q1) name = t.slice(0, p);
+    else if (q2 < 0 || p < q2) {
+      if (q1 === 0) name = t.slice(1, p);
+      else if (p === afterQ1) name = t.slice(0, q1);
+    } else if (q1 === 0 && p === afterQ2) name = t.slice(1, q2);
+    if (name !== null) return { name, email: t.slice(p + 1, end) };
+  }
+  return null;
+}
+
 export function parseAddressToken(token: string | undefined | null): AddressToken | null {
   const t = String(token ?? '').trim();
   if (!t) return null;
-  const angleMatch = t.match(/^(?:"?([^"]*)"?\s*)?<([^>]+)>$/);
-  if (angleMatch) {
-    const name = (angleMatch[1] ?? '').trim() || null;
-    const email = String(angleMatch[2] ?? '').trim();
+  const angle = splitAngleAddress(t);
+  if (angle) {
+    const name = angle.name.trim() || null;
+    const email = angle.email.trim();
     return { name, email };
   }
   return { name: null, email: t };
@@ -164,7 +199,7 @@ export function extractCurrentMessageFromText(text: string | null | undefined): 
   if (text == null) return '';
   const s = String(text).replace(/\r\n?/g, '\n');
   const lines = s.split('\n');
-  const patterns = [/^(?:on\s).+wrote:$/i, /^(?:on\s).+?at\s.+?,\s.*wrote:$/i, /^from:\s/i, /^sent:\s/i, /^to:\s/i, /^subject:\s/i, /^[-–—]{2,}\s*original message\s*[-–—]{2,}$/i, /^[-–—]{2,}\s*forwarded message\s*[-–—]{2,}$/i, /^begin forwarded message:?$/i, /^_{6,}$/];
+  const patterns = [/^(?:on\s).+wrote:$/i, /^from:\s/i, /^sent:\s/i, /^to:\s/i, /^subject:\s/i, /^[-–—]{2,}\s*original message\s*[-–—]{2,}$/i, /^[-–—]{2,}\s*forwarded message\s*[-–—]{2,}$/i, /^begin forwarded message:?$/i, /^_{6,}$/];
   const normalize = (line: string) =>
     String(line)
       .replace(/^([>\s\t\u00A0\u202F\u2007\u2009]+)+/, '')
@@ -239,11 +274,19 @@ export function extractCurrentMessageFromHtml(html: string | null | undefined): 
   try {
     const root = parseHtml(String(html));
 
-    // Remove all provider-specific quote containers
+    // Collect matched quote containers and filter each parent's childNodes once to stay linear on many siblings
+    const toRemove = new Set<Node>();
     for (const selector of QUOTE_SELECTORS) {
-      root.querySelectorAll(selector)?.forEach((el) => {
-        el?.remove();
-      });
+      for (const el of root.querySelectorAll(selector)) {
+        toRemove.add(el);
+      }
+    }
+    const parents = new Set<HTMLElement>();
+    for (const el of toRemove) {
+      if (el.parentNode) parents.add(el.parentNode);
+    }
+    for (const parent of parents) {
+      parent.childNodes = parent.childNodes.filter((child) => !toRemove.has(child));
     }
 
     return root.toString();

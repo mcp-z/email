@@ -112,6 +112,20 @@ describe('message-normalization', () => {
         // Without closing bracket, entire string is treated as email
         assert.strictEqual(result.email, '"John Doe" <john@example.com');
       });
+
+      it('handles 1 MB hostile angle-bracket and whitespace inputs in linear time', () => {
+        const longLt = '<'.repeat(1_000_000);
+        assert.deepStrictEqual(parseAddressToken(longLt), { name: null, email: longLt });
+
+        const longSpaces = `a${' '.repeat(1_000_000)}<`;
+        assert.deepStrictEqual(parseAddressToken(longSpaces), { name: null, email: longSpaces });
+
+        const longWithEmail = `${'<'.repeat(1_000_000)}user@example.com>`;
+        assert.deepStrictEqual(parseAddressToken(longWithEmail), {
+          name: '<'.repeat(999_999),
+          email: 'user@example.com',
+        });
+      });
     });
   });
 
@@ -612,6 +626,14 @@ describe('message-normalization', () => {
         assert.ok(result.includes('Current message'));
         assert.ok(!result.includes('Quoted'));
       });
+
+      it('handles 1 MB hostile "on ... at ... ," input without hanging', () => {
+        const hostile = `on ${'at , '.repeat(200_000)}`;
+        assert.strictEqual(extractCurrentMessageFromText(hostile), hostile.trim());
+
+        const hostileWithReply = `Hello\n${hostile}\nOn Mon, Jan 1 at 10:00, Ann <a@b.c> wrote:\nquoted`;
+        assert.strictEqual(extractCurrentMessageFromText(hostileWithReply), `Hello\n${hostile.trim()}`);
+      });
     });
   });
 
@@ -690,6 +712,12 @@ describe('message-normalization', () => {
     it('removes a quote from 20000-deep nesting', () => {
       const html = `${'<div>'.repeat(20000)}text<blockquote>old</blockquote>${'</div>'.repeat(20000)}`;
       assert.strictEqual(extractCurrentMessageFromHtml(html), `${'<div>'.repeat(20000)}text${'</div>'.repeat(20000)}`);
+    });
+
+    it('removes 1 MB of sibling quote containers in linear time', () => {
+      const count = 40_000;
+      const html = `<div>keep${'<blockquote>x</blockquote>'.repeat(count)}</div>`;
+      assert.strictEqual(extractCurrentMessageFromHtml(html), '<div>keep</div>');
     });
 
     describe('Gmail patterns', () => {

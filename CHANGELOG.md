@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.1.9] - 2026-12-31
+
+### Fixed
+
+- **Security**: `extractCurrentMessageFromText`, `extractCurrentMessageFromHtmlToText`, `parseAddressToken`, `parseAddresses`, and `extractCurrentMessageFromHtml` now run in linear time on crafted email bodies, address headers, and large numbers of quote containers, preventing a single incoming email from holding the server.
+
 ## [1.1.6] - 2026-11-18
 
 ### Fixed
